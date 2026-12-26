@@ -52,6 +52,31 @@ def generate_reply(messages):
     return FALLBACK_REPLY
 
 
+def _read_stream(response):
+    """Collect assistant text from chat-completion server-sent events."""
+    parts = []
+    total = 0
+    for line in response:
+        total += len(line)
+        if total > 1_000_000:
+            raise ProviderRequestError("The provider's reply was too large.")
+        line = line.strip()
+        if not line.startswith(b"data:"):
+            continue
+        data = line[5:].strip()
+        if data == b"[DONE]":
+            break
+        try:
+            event = json.loads(data)
+            for choice in event.get("choices", []):
+                content = (choice.get("delta") or {}).get("content")
+                if isinstance(content, str):
+                    parts.append(content)
+        except (ValueError, TypeError, AttributeError) as exc:
+            raise ProviderRequestError("The provider returned an unreadable stream.") from exc
+    return "".join(parts).strip()
+
+
 def _request_completion(messages, key, multiple_keys=False):
     """Send authenticated JSON and extract the first text reply."""
     endpoint = settings.LLM_API_BASE.rstrip("/") + "/chat/completions"
@@ -87,7 +112,9 @@ def _request_completion(messages, key, multiple_keys=False):
         "messages": [system_prompt, *messages],
         "stream": False,
     }
-    if settings.LLM_PROVIDER == "nvidia" and settings.LLM_MODEL == "nvidia/nemotron-3.5-bolt-e4b":
+    use_stream = settings.LLM_PROVIDER == "nvidia" and settings.LLM_MODEL == "nvidia/nemotron-3.5-bolt-e4b"
+    if use_stream:
+        payload["stream"] = True
         payload["max_tokens"] = 1024
         payload["chat_template_kwargs"] = {"enable_thinking": False}
 
@@ -99,6 +126,11 @@ def _request_completion(messages, key, multiple_keys=False):
         with build_opener(NoRedirects()).open(
             request, timeout=timeout
         ) as response:
+            if use_stream:
+                content = _read_stream(response)
+                if not content:
+                    raise ProviderRequestError("The AI provider returned an empty text reply.")
+                return content
             body = response.read(1_000_001)
             if len(body) > 1_000_000:
                 raise ProviderRequestError("The provider's reply was too large.")
