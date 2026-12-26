@@ -117,15 +117,18 @@ def _request_completion(messages, key, multiple_keys=False):
         payload["stream"] = True
         payload["max_tokens"] = 1024
         payload["chat_template_kwargs"] = {"enable_thinking": False}
+        headers["Accept"] = "text/event-stream"
 
     timeout = settings.LLM_TIMEOUT_SECONDS
     if multiple_keys:
         timeout = min(timeout, settings.LLM_FAILOVER_TIMEOUT_SECONDS)
+    request_stage = "waiting for response headers"
     try:
         request = Request(endpoint, json.dumps(payload).encode(), headers, method="POST")
         with build_opener(NoRedirects()).open(
             request, timeout=timeout
         ) as response:
+            request_stage = "reading response body"
             if use_stream:
                 content = _read_stream(response)
                 if not content:
@@ -146,7 +149,7 @@ def _request_completion(messages, key, multiple_keys=False):
     except (URLError, OSError, HTTPException, ValueError) as exc:
         reason = exc.reason if isinstance(exc, URLError) else exc
         if isinstance(reason, TimeoutError):
-            detail = "request timed out"
+            detail = f"request timed out while {request_stage}"
         elif isinstance(reason, socket.gaierror):
             detail = "provider hostname could not be resolved"
         else:
