@@ -163,11 +163,14 @@ class ProviderTests(SimpleTestCase):
     def test_bolt_requests_short_non_thinking_reply(self, opener):
         """Bound the Bolt response and disable optional thinking."""
         opener.return_value.open.return_value = BytesIO(
-            b'{"choices":[{"message":{"content":"Hello"}}]}'
+            b'data: {"choices":[{"delta":{"reasoning_content":"ignored"}}]}\n\n'
+            b'data: {"choices":[{"delta":{"content":"Hello"}}]}\n\n'
+            b'data: [DONE]\n\n'
         )
         self.assertEqual(llm.generate_reply([]), "Hello")
         payload = json.loads(opener.return_value.open.call_args.args[0].data)
         self.assertEqual(payload["max_tokens"], 1024)
+        self.assertTrue(payload["stream"])
         self.assertEqual(payload["chat_template_kwargs"], {"enable_thinking": False})
 
     @override_settings(LLM_PROVIDER="nvidia", NVIDIA_API_KEYS=["first", "second", "third"],
