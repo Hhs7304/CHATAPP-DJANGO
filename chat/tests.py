@@ -172,6 +172,8 @@ class ProviderTests(SimpleTestCase):
         self.assertEqual(payload["max_tokens"], 1024)
         self.assertTrue(payload["stream"])
         self.assertEqual(payload["chat_template_kwargs"], {"enable_thinking": False})
+        self.assertEqual(opener.return_value.open.call_args.args[0].get_header("Accept"),
+                         "text/event-stream")
 
     @override_settings(LLM_PROVIDER="nvidia", NVIDIA_API_KEYS=["first", "second", "third"],
                        LLM_API_KEY="")
