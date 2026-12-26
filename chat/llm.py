@@ -87,6 +87,9 @@ def _request_completion(messages, key, multiple_keys=False):
         "messages": [system_prompt, *messages],
         "stream": False,
     }
+    if settings.LLM_PROVIDER == "nvidia" and settings.LLM_MODEL == "nvidia/nemotron-3.5-bolt-e4b":
+        payload["max_tokens"] = 1024
+        payload["chat_template_kwargs"] = {"enable_thinking": False}
 
     timeout = settings.LLM_TIMEOUT_SECONDS
     if multiple_keys:
