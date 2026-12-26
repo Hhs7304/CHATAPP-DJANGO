@@ -157,6 +157,19 @@ class ChatTests(TestCase):
 class ProviderTests(SimpleTestCase):
     """Verify the HTTP contract with deterministic fake replies."""
 
+    @override_settings(LLM_PROVIDER="nvidia", LLM_MODEL="nvidia/nemotron-3.5-bolt-e4b",
+                       NVIDIA_API_KEYS=["test-key"], LLM_API_KEY="")
+    @patch("chat.llm.build_opener")
+    def test_bolt_requests_short_non_thinking_reply(self, opener):
+        """Bound the Bolt response and disable optional thinking."""
+        opener.return_value.open.return_value = BytesIO(
+            b'{"choices":[{"message":{"content":"Hello"}}]}'
+        )
+        self.assertEqual(llm.generate_reply([]), "Hello")
+        payload = json.loads(opener.return_value.open.call_args.args[0].data)
+        self.assertEqual(payload["max_tokens"], 1024)
+        self.assertEqual(payload["chat_template_kwargs"], {"enable_thinking": False})
+
     @override_settings(LLM_PROVIDER="nvidia", NVIDIA_API_KEYS=["first", "second", "third"],
                        LLM_API_KEY="")
     @patch("chat.llm.build_opener")
