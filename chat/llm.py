@@ -1,6 +1,7 @@
 """Server-side adapter for NVIDIA and OpenAI-compatible text replies."""
 import json
 import logging
+import socket
 from http.client import HTTPException
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
@@ -108,8 +109,15 @@ def _request_completion(messages, key, multiple_keys=False):
             raise ProviderRequestError(f"The provider returned HTTP {exc.code}.") from exc
         raise ProviderError(f"The provider returned HTTP {exc.code}. Try again.") from exc
     except (URLError, OSError, HTTPException, ValueError) as exc:
+        reason = exc.reason if isinstance(exc, URLError) else exc
+        if isinstance(reason, TimeoutError):
+            detail = "request timed out"
+        elif isinstance(reason, socket.gaierror):
+            detail = "provider hostname could not be resolved"
+        else:
+            detail = f"connection failed ({type(reason).__name__})"
         raise ProviderRequestError(
-            "Could not reach the AI provider. Check its settings and try again."
+            f"Could not reach the AI provider: {detail}."
         ) from exc
 
     try:
